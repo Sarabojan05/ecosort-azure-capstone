@@ -1,0 +1,89 @@
+---
+- name: Configure and deploy EcoSort on Azure VM
+  hosts: ecosort
+  become: true
+
+  tasks:
+    - name: Update apt package cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install required packages
+      ansible.builtin.apt:
+        name:
+          - nginx
+          - unzip
+          - curl
+          - git
+          - python3
+          - python3-pip
+        state: present
+
+    - name: Create EcoSort web directory
+      ansible.builtin.file:
+        path: /var/www/ecosort
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: '0755'
+
+    - name: Deploy EcoSort website files
+      ansible.builtin.copy:
+        src: ../site/
+        dest: /var/www/ecosort/
+        owner: www-data
+        group: www-data
+        mode: preserve
+
+    - name: Configure Nginx for EcoSort
+      ansible.builtin.copy:
+        dest: /etc/nginx/sites-available/ecosort
+        mode: '0644'
+        content: |
+          server {
+              listen 80;
+              listen [::]:80;
+              server_name _;
+              root /var/www/ecosort;
+              index index.html;
+
+              location / {
+                  try_files $uri $uri/ =404;
+              }
+          }
+      notify: Reload Nginx
+
+    - name: Enable EcoSort Nginx site
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/ecosort
+        dest: /etc/nginx/sites-enabled/ecosort
+        state: link
+      notify: Reload Nginx
+
+    - name: Disable default Nginx site
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: Reload Nginx
+
+    - name: Ensure Nginx is enabled and running
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: Validate Nginx configuration
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Verify EcoSort website response
+      ansible.builtin.uri:
+        url: http://localhost/
+        status_code: 200
+
+  handlers:
+    - name: Reload Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded

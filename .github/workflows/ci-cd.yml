@@ -1,0 +1,60 @@
+name: EcoSort CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test EcoSort Application
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check site/logic.js
+          node --check site/app.js
+
+      - name: Run EcoSort automated tests
+        run: node --test tests/logic.test.js
+
+      - name: Validate application files
+        run: |
+          test -f site/index.html
+          test -f site/styles.css
+          test -f site/health.json
+          test -f site/version.json
+          echo "All required EcoSort files are present."
+
+      - name: Test HTTP application endpoints
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory site > /tmp/ecosort-http.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          for attempt in $(seq 1 15); do
+            if curl --fail http://127.0.0.1:8000/health.json; then
+              break
+            fi
+            sleep 2
+          done
+
+          curl --fail http://127.0.0.1:8000/
+          curl --fail http://127.0.0.1:8000/health.json
+          curl --fail http://127.0.0.1:8000/version.json

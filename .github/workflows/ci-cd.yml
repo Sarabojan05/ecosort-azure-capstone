@@ -40,7 +40,6 @@ jobs:
           test -f site/styles.css
           test -f site/health.json
           test -f site/version.json
-          echo "All required EcoSort files are present."
 
       - name: Test HTTP application endpoints
         run: |
@@ -58,3 +57,17 @@ jobs:
           curl --fail http://127.0.0.1:8000/
           curl --fail http://127.0.0.1:8000/health.json
           curl --fail http://127.0.0.1:8000/version.json
+
+      - name: Build release package
+        run: |
+          chmod +x scripts/package-release.sh
+          ./scripts/package-release.sh
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ecosort-v1-release
+          path: |
+            dist/ecosort-release.zip
+            dist/ecosort-release.zip.sha256
+          retention-days: 30

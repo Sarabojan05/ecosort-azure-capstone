@@ -1,4 +1,4 @@
-name: EcoSort CI
+name: EcoSort CI-CD
 
 on:
   push:
@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   test:
@@ -71,3 +72,43 @@ jobs:
             dist/ecosort-release.zip
             dist/ecosort-release.zip.sha256
           retention-days: 30
+
+  publish:
+    name: Publish V1 Release to Azure Blob
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ecosort-v1-release
+          path: dist
+
+      - name: Azure login using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Upload release ZIP to private Blob container
+        run: |
+          az storage blob upload \
+            --account-name sarabojanecosort2026 \
+            --container-name sarabojan-ecosort \
+            --name v1/ecosort-release.zip \
+            --file dist/ecosort-release.zip \
+            --auth-mode login \
+            --overwrite true
+
+      - name: Upload SHA256 checksum to private Blob container
+        run: |
+          az storage blob upload \
+            --account-name sarabojanecosort2026 \
+            --container-name sarabojan-ecosort \
+            --name v1/ecosort-release.zip.sha256 \
+            --file dist/ecosort-release.zip.sha256 \
+            --auth-mode login \
+            --overwrite true

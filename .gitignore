@@ -16,3 +16,11 @@ __pycache__/
 node_modules/
 .DS_Store
 *.tfvars
+
+# Generated release files and local backups
+dist/
+*.bak
+
+# Generated files
+/dist/
+*.bak

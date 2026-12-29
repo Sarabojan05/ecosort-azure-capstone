@@ -74,7 +74,7 @@ jobs:
           retention-days: 30
 
   publish:
-    name: Publish V1 Release to Azure Blob
+    name: Publish and Deploy EcoSort to Azure
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -92,6 +92,9 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           allow-no-subscriptions: true
+
+      - name: Select Azure subscription
+        run: az account set --subscription "${{ secrets.AZURE_SUBSCRIPTION_ID }}"
 
       - name: Upload release ZIP to private Blob container
         run: |
@@ -112,3 +115,119 @@ jobs:
             --file dist/ecosort-release.zip.sha256 \
             --auth-mode login \
             --overwrite true
+
+      - name: Deploy release to Azure VM using managed identity
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          REMOTE_SCRIPT=$(cat <<'REMOTE'
+          #!/bin/bash
+          set -Eeuo pipefail
+
+          EXPECTED_COMMIT="__EXPECTED_COMMIT__"
+          IDENTITY_CLIENT_ID="6851b771-298d-4bea-90db-0a30425872e3"
+          STORAGE_URL="https://sarabojanecosort2026.blob.core.windows.net/sarabojan-ecosort/v1"
+
+          STAMP=$(date -u +%Y%m%d%H%M%S)
+          WORK_DIR=$(mktemp -d /tmp/ecosort-deploy.XXXXXX)
+          BACKUP="/var/backups/ecosort-rollback-$STAMP"
+          BACKUP_CREATED=false
+
+          rollback() {
+            RC=$?
+            if [ "$BACKUP_CREATED" = true ] && [ -d "$BACKUP" ]; then
+              echo "Deployment failed. Restoring previous website."
+              rm -rf /var/www/ecosort
+              cp -a "$BACKUP" /var/www/ecosort
+              chown -R www-data:www-data /var/www/ecosort
+              nginx -t
+              systemctl reload nginx
+              echo "ROLLBACK_RESTORED"
+            fi
+            rm -rf "$WORK_DIR"
+            exit "$RC"
+          }
+          trap rollback ERR
+
+          mkdir -p /var/backups "$WORK_DIR"
+
+          cp -a /var/www/ecosort "$BACKUP"
+          BACKUP_CREATED=true
+          echo "Backup created: $BACKUP"
+
+          TOKEN=$(curl --fail --silent --show-error --get \
+            -H "Metadata: true" \
+            --data-urlencode "api-version=2018-02-01" \
+            --data-urlencode "resource=https://storage.azure.com/" \
+            --data-urlencode "client_id=$IDENTITY_CLIENT_ID" \
+            http://169.254.169.254/metadata/identity/oauth2/token \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+
+          test -n "$TOKEN"
+
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "x-ms-version: 2023-11-03" \
+            "$STORAGE_URL/ecosort-release.zip" \
+            -o "$WORK_DIR/ecosort-release.zip"
+
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "x-ms-version: 2023-11-03" \
+            "$STORAGE_URL/ecosort-release.zip.sha256" \
+            -o "$WORK_DIR/ecosort-release.zip.sha256"
+
+          unset TOKEN
+
+          cd "$WORK_DIR"
+          sha256sum -c ecosort-release.zip.sha256
+
+          mkdir extracted
+          unzip -q ecosort-release.zip -d extracted
+
+          python3 -c \
+            'import json,sys; d=json.load(open(sys.argv[1])); assert d["version"]=="1.0.0" and d["commit"]==sys.argv[2], "Release metadata mismatch"' \
+            extracted/site/version.json "$EXPECTED_COMMIT"
+
+          test -f extracted/site/index.html
+          test -f extracted/site/health.json
+
+          cp -a extracted/site "/var/www/ecosort.new-$STAMP"
+          chown -R www-data:www-data "/var/www/ecosort.new-$STAMP"
+
+          rm -rf /var/www/ecosort
+          mv "/var/www/ecosort.new-$STAMP" /var/www/ecosort
+
+          nginx -t
+          systemctl reload nginx
+
+          curl --fail --silent http://127.0.0.1/health.json
+          curl --fail --silent http://127.0.0.1/version.json \
+            | grep -F "$EXPECTED_COMMIT"
+
+          trap - ERR
+          rm -rf "$WORK_DIR"
+
+          echo "DEPLOYMENT_SUCCESS"
+          echo "Deployed commit: $EXPECTED_COMMIT"
+          echo "Rollback backup: $BACKUP"
+          REMOTE
+          )
+
+          REMOTE_SCRIPT="${REMOTE_SCRIPT//__EXPECTED_COMMIT__/$EXPECTED_COMMIT}"
+
+          RUN_OUTPUT=$(az vm run-command invoke \
+            --resource-group RG-Birlasoft21 \
+            --name ecosort-vm \
+            --command-id RunShellScript \
+            --scripts "$REMOTE_SCRIPT" \
+            --query "value[].message" \
+            -o tsv)
+
+          echo "$RUN_OUTPUT"
+
+          if ! grep -q "DEPLOYMENT_SUCCESS" <<< "$RUN_OUTPUT"; then
+            echo "Azure VM deployment did not report success."
+            exit 1
+          fi

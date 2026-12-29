@@ -35,6 +35,17 @@ resource "azurerm_network_security_group" "ecosort" {
     destination_address_prefix = "*"
   }
 
+  security_rule {
+    name                       = "Allow-HTTP"
+    priority                   = 110
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "80"
+    source_address_prefix      = "Internet"
+    destination_address_prefix = "*"
+  }
 }
 
 resource "azurerm_public_ip" "ecosort" {
@@ -70,7 +81,14 @@ resource "azurerm_linux_virtual_machine" "ecosort" {
   resource_group_name = data.azurerm_resource_group.ecosort.name
   location            = data.azurerm_resource_group.ecosort.location
   size                = var.vm_size
-  admin_username      = var.admin_username
+
+  identity {
+    type = "UserAssigned"
+    identity_ids = [
+      "/subscriptions/44d80e79-9051-4a78-b819-ed7e1db15997/resourceGroups/RG-Birlasoft21/providers/Microsoft.ManagedIdentity/userAssignedIdentities/sarabojan-ecosort-github-actions"
+    ]
+  }
+  admin_username = var.admin_username
   network_interface_ids = [
     azurerm_network_interface.ecosort.id
   ]

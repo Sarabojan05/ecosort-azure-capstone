@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="1.0.0"
+VERSION="2.0.0"
 COMMIT_SHA="${GITHUB_SHA:-$(git rev-parse HEAD)}"
 SHORT_SHA="${COMMIT_SHA:0:7}"
 

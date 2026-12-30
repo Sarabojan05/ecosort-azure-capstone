@@ -9,6 +9,7 @@
     const batch = String(input.batch || "").trim().toUpperCase();
     const material = String(input.material || "").trim();
     const weightText = String(input.weight ?? "").trim();
+    const contaminationText = String(input.contamination ?? "").trim();
 
     if (!/^RB-\d{3,6}$/.test(batch)) {
       throw new Error("Batch ID must be RB- followed by 3 to 6 digits");
@@ -28,6 +29,12 @@
       throw new Error("Weight must be between 0.01 and 1000 kg");
     }
 
+    if (!/^(100|[0-9]{1,2})$/.test(contaminationText)) {
+      throw new Error("Contamination must be a whole number from 0 to 100");
+    }
+
+    const contamination = Number(contaminationText);
+
     if (records.some(record => record.batch.toUpperCase() === batch)) {
       throw new Error("Batch ID already exists");
     }
@@ -40,6 +47,13 @@
       throw new Error("Invalid timestamp");
     }
 
+    const weightCents = Math.round(weight * 100);
+    const recoverableCents = Math.floor(
+      (weightCents * (100 - contamination) + 50) / 100
+    );
+    const recoverableWeight = recoverableCents / 100;
+    const residualWeight = (weightCents - recoverableCents) / 100;
+
     return [
       ...records,
       {
@@ -47,6 +61,9 @@
         batch,
         material,
         weight,
+        contamination,
+        recoverableWeight,
+        residualWeight,
         status: "pending",
         receivedAt: now
       }

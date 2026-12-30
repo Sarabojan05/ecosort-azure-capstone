@@ -46,6 +46,18 @@
       const weightCell = document.createElement("td");
       weightCell.textContent = Number(record.weight).toFixed(2);
 
+      const contaminationCell = document.createElement("td");
+      contaminationCell.textContent = record.contamination == null
+        ? "Not recorded" : `${record.contamination}%`;
+
+      const recoverableCell = document.createElement("td");
+      recoverableCell.textContent = record.recoverableWeight == null
+        ? "Not recorded" : Number(record.recoverableWeight).toFixed(2);
+
+      const residualCell = document.createElement("td");
+      residualCell.textContent = record.residualWeight == null
+        ? "Not recorded" : Number(record.residualWeight).toFixed(2);
+
       const dateCell = document.createElement("td");
       dateCell.textContent = new Date(record.receivedAt).toLocaleString();
 
@@ -73,7 +85,8 @@
         actionCell.textContent = "Completed";
       }
 
-      [batchCell, weightCell, dateCell, statusCell, actionCell]
+      [batchCell, weightCell, contaminationCell, recoverableCell,
+        residualCell, dateCell, statusCell, actionCell]
         .forEach(cell => row.appendChild(cell));
 
       tbody.appendChild(row);
@@ -94,7 +107,8 @@
       records = E.register(records, {
         batch: $("batch").value,
         material: $("material").value,
-        weight: $("weight-input").value
+        weight: $("weight-input").value,
+        contamination: $("contamination-input").value
       }, crypto.randomUUID ? crypto.randomUUID() :
         `${Date.now()}-${Math.random()}`);
 

@@ -187,7 +187,7 @@ jobs:
           unzip -q ecosort-release.zip -d extracted
 
           python3 -c \
-            'import json,sys; d=json.load(open(sys.argv[1])); assert d["version"]=="1.0.0" and d["commit"]==sys.argv[2], "Release metadata mismatch"' \
+            'import json,sys; d=json.load(open(sys.argv[1])); assert d["version"]=="2.0.0" and d["commit"]==sys.argv[2], "Release metadata mismatch"' \
             extracted/site/version.json "$EXPECTED_COMMIT"
 
           test -f extracted/site/index.html

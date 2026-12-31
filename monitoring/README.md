@@ -131,7 +131,6 @@ Verified response:
 The following items remain to be demonstrated:
 
 - Controlled alert firing and resolution.
-- Release annotations in Grafana.
 - Long-term 30-day SLO compliance.
 - A complete 30-day error-budget assessment.
 

@@ -67,3 +67,19 @@ See [Monitoring Documentation](monitoring/README.md).
 - Nginx configuration validated successfully.
 - Application health endpoint returned status ok.
 - Prometheus scrape targets verified UP.
+
+### V2.0.0 Contamination and Recovery
+
+- Added contamination percentage input with validation from 0 to 100.
+- Calculates recoverable and residual material weights.
+- Uses integer-cent arithmetic with half-up rounding to two decimal places.
+- Preserves total intake weight through the recovery calculation.
+- Maintains compatibility with existing V1 records.
+- Automated application test suite: 12 tests passed, 0 failed.
+
+### V2 Deployment Verification
+
+- Public version endpoint: /version.json
+- Public health endpoint: /health.json
+- V2.0.0 deployment verified on the Azure VM.
+- Release commit: 3dd0ab00dcc7c7ecc9cc9ff431e312f2cdcb074d
